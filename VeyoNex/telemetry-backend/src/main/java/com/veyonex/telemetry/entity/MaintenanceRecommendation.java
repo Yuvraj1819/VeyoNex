@@ -19,5 +19,21 @@ public class MaintenanceRecommendation {
 
     private String reason;
 
+    private String urgency;
+
+    private String component;
+
+    @Column(length = 1000)
+    private String predictedIssue;
+
+    @Column(length = 1000)
+    private String recommendedAction;
+
+    private String estimatedTimeframe;
+
+    private Double confidence;
+
+    private String source;
+
     private LocalDateTime createdAt;
 }

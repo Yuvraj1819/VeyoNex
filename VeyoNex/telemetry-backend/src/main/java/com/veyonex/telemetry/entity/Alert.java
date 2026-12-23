@@ -19,5 +19,7 @@ public class Alert {
 
     private String message;
 
+    private String source;
+
     private LocalDateTime createdAt;
 }

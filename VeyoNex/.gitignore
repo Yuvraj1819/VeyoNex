@@ -1,0 +1,21 @@
+# Local secrets & environment files
+.env
+.env.local
+*.env.local
+application-local.properties
+**/application-local.properties
+
+# Build outputs
+**/target/
+**/dist/
+**/node_modules/
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# MQTT client persistence artifacts
+telemetry-backend-*/
+vehicle-simulator-*/

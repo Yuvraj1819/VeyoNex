@@ -108,6 +108,27 @@ export default function AdminDashboard() {
 
     loadAdminData();
 
+    const eventSource = new EventSource(
+      "http://localhost:8080/api/telemetry/stream"
+    );
+
+    eventSource.addEventListener("maintenance", (event) => {
+      try {
+        const incoming = JSON.parse(event.data);
+        setMaintenance((previous) => {
+          const filtered = previous.filter(
+            (item) => item.id !== incoming.id
+          );
+          return [incoming, ...filtered];
+        });
+      } catch (parseError) {
+        console.error(
+          "Invalid SSE maintenance event:",
+          parseError
+        );
+      }
+    });
+
     const intervalId = window.setInterval(
       loadAdminData,
       5000
@@ -115,6 +136,7 @@ export default function AdminDashboard() {
 
     return () => {
       window.clearInterval(intervalId);
+      eventSource.close();
     };
   }, [user]);
 
@@ -132,9 +154,16 @@ export default function AdminDashboard() {
     .slice(-8)
     .reverse();
 
-  const latestMaintenance = maintenance
-    .slice(-6)
-    .reverse();
+  const latestMaintenance = [...maintenance]
+    .sort((a, b) => {
+      const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      if (bTime !== aTime) {
+        return bTime - aTime;
+      }
+      return (Number(b.id) || 0) - (Number(a.id) || 0);
+    })
+    .slice(0, 6);
   const approveDriver = async (
     driverId
   ) => {
@@ -610,47 +639,93 @@ export default function AdminDashboard() {
           <div className="admin-panel-heading">
             <div>
               <span className="admin-eyebrow">
-                Service Center
+                Service Center · Read-Only Advisory
               </span>
 
-              <h2>Maintenance</h2>
+              <h2>Maintenance Advisory</h2>
             </div>
 
-            <span className="panel-count">
-              {maintenance.length}
-            </span>
+            <div className="admin-maintenance-actions">
+              <span className="advisory-pill">
+                Advisory Only
+              </span>
+
+              <span className="panel-count">
+                {maintenance.length}
+              </span>
+            </div>
           </div>
 
           {latestMaintenance.length === 0 ? (
             <p className="admin-empty">
-              No recommendations available.
+              No alerts or AI suggestions available.
             </p>
           ) : (
             <div className="admin-feed">
               {latestMaintenance.map(
-                (item) => (
-                  <article
-                    className={`admin-feed-item maintenance ${getMaintenanceClass(
-                      item
-                    )}`}
-                    key={item.id}
-                  >
-                    <div>
-                      <strong>
-                        {item.recommendation}
-                      </strong>
+                (item) => {
+                  const urgencyKey = getUrgencyKey(item);
+                  const urgencyLabel = item.urgency
+                    ? item.urgency.toUpperCase()
+                    : urgencyKey.toUpperCase();
+                  const sourceMeta = getMaintenanceSourceMeta(item.source);
+                  const confidence = formatConfidence(item.confidence);
 
-                      <p>
-                        {item.reason ||
-                          "Inspection recommended"}
-                      </p>
-                    </div>
+                  return (
+                    <article
+                      className={`admin-feed-item maintenance ${getMaintenanceClass(
+                        item
+                      )}`}
+                      key={item.id}
+                    >
+                      <div className="admin-maintenance-body">
+                        <div className="maintenance-badges">
+                          <span className={`urgency-badge ${urgencyKey}`}>
+                            {urgencyLabel}
+                          </span>
 
-                    <span>
-                      Car {item.vehicleId}
-                    </span>
-                  </article>
-                )
+                          {sourceMeta && (
+                            <span className={`source-badge ${sourceMeta.key}`}>
+                              {sourceMeta.label}
+                            </span>
+                          )}
+
+                          {confidence && (
+                            <span className="confidence-badge">
+                              {confidence} confidence
+                            </span>
+                          )}
+                        </div>
+
+                        <strong>
+                          {item.component || item.recommendation}
+                        </strong>
+
+                        <p>
+                          {item.predictedIssue ||
+                            item.reason ||
+                            "Inspection recommended"}
+                        </p>
+
+                        {item.recommendedAction && (
+                          <p className="admin-maintenance-action">
+                            <strong>Action:</strong> {item.recommendedAction}
+                          </p>
+                        )}
+
+                        {item.estimatedTimeframe && (
+                          <p className="admin-maintenance-meta">
+                            Timeframe: {item.estimatedTimeframe}
+                          </p>
+                        )}
+                      </div>
+
+                      <span>
+                        Car {item.vehicleId}
+                      </span>
+                    </article>
+                  );
+                }
               )}
             </div>
           )}
@@ -810,28 +885,74 @@ function formatEnum(value) {
 
   return "info";
 }
+function getUrgencyKey(item) {
+  const urgency = (item?.urgency || "").toUpperCase();
+  if (
+    urgency === "LOW" ||
+    urgency === "MEDIUM" ||
+    urgency === "HIGH" ||
+    urgency === "CRITICAL"
+  ) {
+    return urgency.toLowerCase();
+  }
+
+  const text = (
+    item?.reason ||
+    item?.recommendation ||
+    ""
+  ).toUpperCase();
+
+  if (text.includes("CRITICAL") || text.includes("URGENT")) {
+    return "critical";
+  }
+
+  if (text.includes("HIGH")) {
+    return "high";
+  }
+
+  if (text.includes("WARNING") || text.includes("SOON")) {
+    return "medium";
+  }
+
+  return "low";
+}
+
+function getMaintenanceSourceMeta(source) {
+  const normalized = (source || "").toUpperCase();
+  if (normalized === "AI_PREDICTIVE" || normalized === "GEMINI_AI") {
+    return { key: "ai", label: "AI Suggestion" };
+  }
+  if (normalized === "RULE_BASED" || normalized === "FALLBACK_RULE") {
+    return { key: "rule", label: "Instant Safety Alert" };
+  }
+  return null;
+}
+
+function formatConfidence(value) {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) {
+    return null;
+  }
+  const pct = numeric <= 1 ? Math.round(numeric * 100) : Math.round(numeric);
+  return `${Math.max(0, Math.min(100, pct))}%`;
+}
+
 function getMaintenanceClass(
   item
 ) {
-
-  const text =
-    (
-      item.reason ||
-      item.recommendation ||
-      ""
-    ).toUpperCase();
+  const urgencyKey = getUrgencyKey(item);
 
   if (
-    text.includes("CRITICAL") ||
-    text.includes("URGENT")
+    urgencyKey === "critical" ||
+    urgencyKey === "high"
   ) {
     return "critical";
   }
 
-  if (
-    text.includes("WARNING") ||
-    text.includes("SOON")
-  ) {
+  if (urgencyKey === "medium") {
     return "warning";
   }
 

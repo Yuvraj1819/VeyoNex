@@ -114,6 +114,16 @@ export default function DriverDashboard() {
     setShowMaintenance
   ] = useState(false);
 
+  const [
+    analyzingMaintenance,
+    setAnalyzingMaintenance
+  ] = useState(false);
+
+  const [
+    maintenanceError,
+    setMaintenanceError
+  ] = useState("");
+
   const [showAlerts, setShowAlerts] =
     useState(false);
 
@@ -182,6 +192,40 @@ export default function DriverDashboard() {
         error.response?.data?.message ||
         "Unable to stop trip"
       );
+    }
+  };
+
+  const runMaintenanceAnalysis = async () => {
+    setAnalyzingMaintenance(true);
+    setMaintenanceError("");
+
+    try {
+      const response = await api.post(
+        `/api/maintenance/analyze/${vehicleId}`
+      );
+
+      const created = response.data;
+      if (created) {
+        setMaintenance((previous) => {
+          const filtered = previous.filter(
+            (item) => item.id !== created.id
+          );
+          return [created, ...filtered];
+        });
+      }
+    } catch (error) {
+      console.error(
+        "Unable to run AI maintenance analysis:",
+        error
+      );
+
+      setMaintenanceError(
+        error.response?.status === 404
+          ? "No telemetry recorded for this vehicle yet."
+          : "Unable to complete AI maintenance analysis right now."
+      );
+    } finally {
+      setAnalyzingMaintenance(false);
     }
   };
 
@@ -582,6 +626,33 @@ export default function DriverDashboard() {
       }
     };
 
+    eventSource.addEventListener("maintenance", (event) => {
+      try {
+        const incomingMaintenance =
+          JSON.parse(event.data);
+
+        if (
+          Number(
+            incomingMaintenance.vehicleId
+          ) !== vehicleId
+        ) {
+          return;
+        }
+
+        setMaintenance((previous) => {
+          const filtered = previous.filter(
+            (item) => item.id !== incomingMaintenance.id
+          );
+          return [incomingMaintenance, ...filtered];
+        });
+      } catch (error) {
+        console.error(
+          "Invalid SSE maintenance event:",
+          error
+        );
+      }
+    });
+
     /*
      * Live telemetry arrives through SSE.
      * Other dashboard data refreshes every
@@ -900,6 +971,9 @@ export default function DriverDashboard() {
             recommendations={
               maintenance
             }
+            onAnalyze={runMaintenanceAnalysis}
+            analyzing={analyzingMaintenance}
+            analyzeError={maintenanceError}
           />
         )}
       </div>

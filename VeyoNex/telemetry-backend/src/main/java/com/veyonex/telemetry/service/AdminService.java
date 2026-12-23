@@ -77,7 +77,7 @@ public class AdminService {
     public List<MaintenanceRecommendation>
     getMaintenance() {
 
-        return maintenanceRepository.findAll();
+        return maintenanceRepository.findAllByOrderByCreatedAtDesc();
     }
 
     private AdminDriverResponse toDriverResponse(

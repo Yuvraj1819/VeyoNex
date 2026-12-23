@@ -26,6 +26,9 @@ public class SseService {
         emitter.onTimeout(
                 () -> emitters.remove(emitter));
 
+        emitter.onError(
+                ex -> emitters.remove(emitter));
+
         return emitter;
     }
 
@@ -36,6 +39,27 @@ public class SseService {
             try {
 
                 emitter.send(data);
+
+                return false;
+
+            } catch (IOException ex) {
+
+                return true;
+            }
+        });
+    }
+
+    public void sendEvent(String eventName, Object data) {
+
+        emitters.removeIf(emitter -> {
+
+            try {
+
+                emitter.send(
+                        SseEmitter.event()
+                                .name(eventName)
+                                .data(data)
+                );
 
                 return false;
 

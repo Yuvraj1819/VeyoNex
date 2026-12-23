@@ -44,6 +44,12 @@ public class MqttSubscriber {
         @PostConstruct
         public void start() {
 
+                if (host == null || host.isBlank()) {
+                        System.out.println(
+                                        "HiveMQ broker URL not configured; skipping MQTT connection.");
+                        return;
+                }
+
                 try {
 
                         MqttClient client = new MqttClient(

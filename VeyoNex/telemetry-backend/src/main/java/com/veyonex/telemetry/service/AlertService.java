@@ -118,6 +118,7 @@ public class AlertService {
                 alert.setVehicleId(vehicleId);
                 alert.setAlertType(alertType);
                 alert.setMessage(message);
+                alert.setSource("RULE_BASED");
                 alert.setCreatedAt(LocalDateTime.now());
 
                 alertRepository.save(alert);
