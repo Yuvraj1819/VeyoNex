@@ -1,4 +1,4 @@
-# VeyoNex — Connected Vehicle Telemetry & Hybrid Maintenance
+# VeyoNex — Connected Vehicle Telemetry
 
 Full-stack connected vehicle platform with:
 - **`telemetry-backend`**: Spring Boot 4.1.1 (Java 21), MySQL, JPA/Hibernate, MQTT (HiveMQ), SSE, and Hybrid Maintenance (Tier 1 instant `RULE_BASED` safety alerts + Tier 2 Gemini `AI_PREDICTIVE` suggestions).
